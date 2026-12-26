@@ -1,0 +1,12 @@
+{
+  "name": "the-progress-bar",
+  "private": true,
+  "scripts": {
+    "test": "node tests/run.cjs",
+    "test:core": "node tests/run.cjs --core",
+    "test:browser": "node --test tests/browser.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

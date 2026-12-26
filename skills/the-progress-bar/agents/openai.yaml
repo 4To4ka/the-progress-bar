@@ -1,0 +1,4 @@
+interface:
+  display_name: "The Progress Bar"
+  short_description: "Show live job progress in a local widget or terminal"
+  default_prompt: "Use $the-progress-bar to show me live progress for this run."

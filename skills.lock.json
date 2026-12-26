@@ -1,0 +1,37 @@
+{
+  "sha256": {
+    "mobile-android-design/LICENSE": "f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746",
+    "mobile-android-design/SKILL.md": "0a209a1c45585ce0056548cc2f0fd352b7fde5980a3b5dd397a9daf5dff19fe7",
+    "mobile-android-design/references/android-navigation.md": "6a28f9a113c4af16f9f8581d9d494ed7b278de8c6258cef58e3ecb822707d190",
+    "mobile-android-design/references/compose-components.md": "22d9a47cc8ec4c4bbec36f15cb7a5eea33d5a0b5b6c3ba29378fc37197a8a8a0",
+    "mobile-android-design/references/details.md": "854f692ebe2b6adbf42f1406d0e7e1f7bc895ee34baa4ceff1ef1afc9f2dd962",
+    "mobile-android-design/references/material3-theming.md": "72ba4c1ef77fba5740b039b3f8b3676902967495141e3f40e0b800df3e85da7c",
+    "mobile-ios-design/LICENSE": "f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746",
+    "mobile-ios-design/SKILL.md": "2b3b2405aee645a345d137ce93bd86bac65d33da4ad40c4b6f007bf4a51b6c96",
+    "mobile-ios-design/references/hig-patterns.md": "1d893427552da55887ed14a344532f40f736d5cc6d153ce385b9cc8c73c55302",
+    "mobile-ios-design/references/ios-navigation.md": "8d6ab13ad2f6bf13b6555b2137f8861d4af374322f85fa3b06f10a6c0b70ef82",
+    "mobile-ios-design/references/swiftui-components.md": "3eb82e50121d529ee664685da10f42f59aa8dee4cc14acaca4c5d377d8cd8700",
+    "winui-design/LICENSE": "c421b2a5e0ee627bb1c5d859bbca37d7654c02f63d626e753644484a9054c2d1",
+    "winui-design/SKILL.md": "2cea81dc53bab3968a3e7583b07cedbaccbe3da4a64335d1e017977a54ac87b7",
+    "winui-design/references/brushes-and-icons.md": "6ad5799cf4e6fcdd6afa64442af62103f0a156594d46890885a6c2de65286142",
+    "winui-design/references/layout-review.md": "12210e16f1562687c6d02762c433c689cbabd7f4c3e5d9457e44928127fe2542",
+    "winui-design/references/theme-accessibility.md": "79179212801c3edc16566941b1667f3e6b2c819a3bdd32e941c47531d11ed1fc"
+  },
+  "sources": {
+    "microsoft/WinAppCli": {
+      "license": "MIT",
+      "paths": [
+        "plugins/winui/agent-plugin/skills/winui-design"
+      ],
+      "ref": "6a0d8fa79f3078ba94ca1ad174d3cb62902508ad"
+    },
+    "wshobson/agents": {
+      "license": "MIT",
+      "paths": [
+        "plugins/ui-design/skills/mobile-android-design",
+        "plugins/ui-design/skills/mobile-ios-design"
+      ],
+      "ref": "6bd882757248cbe78282d8625b61fec169bf3045"
+    }
+  }
+}

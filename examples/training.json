@@ -1,0 +1,14 @@
+{
+  "preset": "loss",
+  "unit": "epochs",
+  "metrics": {
+    "loss": {"label": "Loss", "precision": 3},
+    "validation": {"label": "Validation", "precision": 3}
+  },
+  "view": {
+    "main": "loss",
+    "visual": "validation",
+    "secondary": "Validation {validation}",
+    "context": "Epoch {current} of {total}"
+  }
+}

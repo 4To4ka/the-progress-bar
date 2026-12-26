@@ -1,0 +1,67 @@
+{
+  "cases": [
+    {
+      "fields": {"preset": "progress", "percent": 29, "note": "Writing", "metrics": {"old": 5}},
+      "headline": "29%", "secondary": "", "context": "Writing", "visual": "none", "icon": "build", "accent": "blue"
+    },
+    {
+      "fields": {"preset": "progress", "note": "Resolving"},
+      "headline": "Running", "secondary": "", "context": "Resolving", "visual": "none", "icon": "build", "accent": "blue"
+    },
+    {
+      "fields": {"preset": "count", "current": 42, "total": 100, "unit": "files", "metrics": {"rate": 12}},
+      "headline": "42", "secondary": "", "context": "", "visual": "none", "icon": "index", "accent": "gray"
+    },
+    {
+      "fields": {"preset": "steps", "steps": ["Build", "Test"], "step": 2, "metrics": {"issues": 1}},
+      "headline": "Stage 2 of 2", "secondary": "Test", "context": "", "visual": "steps", "icon": "agent", "accent": "mint"
+    },
+    {
+      "fields": {"preset": "steps", "steps": ["Build", "Test"], "percent": 0, "view": {"accent": "gray"}},
+      "headline": "0%", "secondary": "Build", "context": "Stage 1 of 2", "visual": "steps", "icon": "agent", "accent": "gray"
+    },
+    {
+      "fields": {"preset": "metric", "metrics": {"temp": {"history": [-1, -3]}, "fans": 12}, "value": 20},
+      "headline": "-3", "secondary": "fans 12", "context": "", "visual": "temp", "icon": "active", "accent": "orange"
+    },
+    {
+      "fields": {"preset": "speed", "percent": 70, "metrics": {"errors": -1, "speed": {"history": [50, 42], "unit": "files/s"}}},
+      "headline": "70%", "secondary": "42 files/s", "context": "", "visual": "speed", "icon": "download", "accent": "blue"
+    },
+    {
+      "fields": {"preset": "speed", "percent": 10, "value": 0},
+      "headline": "10%", "secondary": "0 MB/s", "context": "", "visual": "value", "icon": "download", "accent": "blue"
+    },
+    {
+      "fields": {"preset": "loss", "current": 9, "total": 20, "unit": "epochs", "metrics": {"val": 0.3, "loss": {"history": [0.4, 0.204]}}},
+      "headline": "45%", "secondary": "Loss 0.204", "context": "9 / 20 epochs", "visual": "loss", "icon": "train", "accent": "violet"
+    },
+    {
+      "fields": {"preset": "loss", "metrics": {"loss": {"label": "Training"}}},
+      "headline": "—", "secondary": "", "context": "", "visual": "loss", "icon": "train", "accent": "violet"
+    },
+    {
+      "fields": {"preset": "loss", "metrics": {"loss": 0.192, "validation": {"history": [0.26, 0.237]}}, "percent": 45,
+        "view": {"main": "loss", "visual": "validation", "secondary": "Validation {validation}", "context": "{percent}% done", "icon": "check", "accent": "mint"}},
+      "headline": "0.192", "secondary": "Validation 0.237", "context": "45% done", "visual": "validation", "icon": "check", "accent": "mint"
+    },
+    {
+      "fields": {"preset": "loss", "percent": 50, "value": 0.3, "metrics": {"noteCount": 2}, "view": {"visual": "none"}},
+      "headline": "50%", "secondary": "Loss 0.3", "context": "", "visual": "none", "icon": "train", "accent": "violet"
+    },
+    {
+      "fields": {"preset": "auto", "label": "LOSS", "value": 0.123, "percent": 15},
+      "headline": "15%", "secondary": "LOSS 0.123", "context": "", "visual": "value", "icon": "train", "accent": "violet"
+    }
+  ],
+  "invalid": [
+    {"preset": "loss", "display": "loss", "value": 1},
+    {"preset": "constructor"}, {"preset": null}, {"preset": ["speed"]},
+    {"preset": "count"}, {"preset": "steps"}, {"preset": "metric"},
+    {"preset": "loss", "metrics": {"other": 1}},
+    {"preset": "speed", "metrics": {"speed": -3}},
+    {"preset": "speed", "metrics": {"speed": {"history": [-3, 0]}}},
+    {"preset": "speed", "value": -1},
+    {"preset": "metric", "value": 1, "view": {"main": "absent"}}
+  ]
+}

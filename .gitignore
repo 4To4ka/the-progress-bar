@@ -1,0 +1,20 @@
+# Local progress and locks
+/.progress.json
+/.progress.json.lock
+/progress.json
+/progress.json.lock
+
+# Local development
+__pycache__/
+/.venv/
+/node_modules/
+.DS_Store
+/.env
+
+# Only the design references pinned in skills.lock.json belong here.
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/mobile-android-design/
+!/.agents/skills/mobile-ios-design/
+!/.agents/skills/winui-design/

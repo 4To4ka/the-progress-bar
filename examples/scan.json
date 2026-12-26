@@ -1,0 +1,23 @@
+{
+  "title": "Проверка датасета",
+  "shortTitle": "Проверка",
+  "current": 3200,
+  "total": 10000,
+  "metrics": {
+    "errors": {"label": "Ошибок", "value": 7},
+    "rate": {
+      "label": "Скорость",
+      "unit": "файл/с",
+      "precision": 1,
+      "history": [82, 101, 96, 134, 119, 150, 142]
+    }
+  },
+  "view": {
+    "main": "errors",
+    "secondary": "{rate} файл/с",
+    "visual": "rate",
+    "context": "Проверено {current} из {total}",
+    "icon": "index",
+    "accent": "mint"
+  }
+}
