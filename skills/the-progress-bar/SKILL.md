@@ -41,7 +41,7 @@ These are examples of direct requests. Apply them only when the user is giving t
 
 ## Choose a reporting method
 
-Use the installed program in `~/.the-progress-bar/app/` directly. Read [First installation](references/installation.md) only for an explicit installation request or when the program is missing for a requested display. For installation alone, stop after verification.
+Use the installed program in `~/.the-progress-bar/app/` directly. Read [Installation](references/installation.md) only for a requested install or upgrade, or if the requested viewer is missing. For installation alone, stop after verification.
 
 - **Local command runner or Python tool** — use [scripts/track.py](scripts/track.py) with Python 3.9+. Examples use paths relative to this skill folder. Substitute the absolute script path from other directories.
 - **File or browser tools only** — use [direct snapshots](#direct-snapshots).
@@ -140,7 +140,7 @@ Write the **full snapshot** at each milestone, preserving other tasks and replac
 After the first requested update, give the user the actual paths and one suitable viewing method. Launch a viewer only if the user asks you to open it.
 
 - **Browser** — open `index.html`, choose **In progress → Agent data… → Watch JSON file…**, and select the snapshot. **Import JSON file…** loads a single snapshot.
-- **Terminal** — for the shared reporter file, run `python3 scripts/track.py --watch` with the full script path. Use the arrow keys to select a process, `x` to close a completed or failed process, and `q` to leave. Add `--once` for a single reading.
+- **Terminal** — run `pbar` from any directory. Select a process with the arrow keys or a click, press `a` for automatic selection, `x` to dismiss a finished process, or `q` to exit. Use `pbar --once` for a single reading.
 
 The gallery has a **×** button for the same action. Closing a process hides it in that viewer and preserves the snapshot. Each viewer remembers timestamped results separately.
 

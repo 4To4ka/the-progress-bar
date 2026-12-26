@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Watch the same local progress file as the gallery, directly in a terminal."""
 import argparse
-from contextlib import contextmanager
 import hashlib
 import json
 import math
@@ -41,6 +40,7 @@ class Monitor:
         self.path = path
         self.snapshot = {"tasks": []}
         self.received = 0
+        self._signature = None
         self.warning = ""
         self.pinned = None
         self.tasks = []
@@ -70,30 +70,49 @@ class Monitor:
             featured = self.snapshot.get("featured")
             return self.pinned or next((t.id for t in self.tasks if t.id == featured), self.tasks[0].id)
 
-    def refresh(self, now, seconds):
+    def _read(self, seconds):
         if self.path is None:
-            snapshot = demo(seconds)
+            return demo(seconds)
+        try:
+            stat = self.path.stat()
+        except FileNotFoundError:
+            self._signature = None
+            if self.snapshot["tasks"]:
+                raise
+            return {"tasks": []}
+        signature = stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
+        if signature == self._signature:
+            return self.snapshot
+        snapshot = load_snapshot(self.path)
+        if not snapshot["tasks"] and self.snapshot["tasks"] and not self.path.exists():
+            raise FileNotFoundError
+        self._signature = signature
+        return snapshot
+
+    def refresh(self, now, seconds):
+        """Advance clocks. Signal changes beyond the ticking time label."""
+        old_warning = self.warning
+        try:
+            snapshot = self._read(seconds)
+        except (OSError, ValueError, RecursionError):
+            snapshot = self.snapshot
+            self.warning = ("Cannot read file. Showing last valid data." if snapshot["tasks"]
+                            else "Cannot read file. Check the path and JSON.")
         else:
-            try:
-                snapshot = load_snapshot(self.path)
-                if not snapshot["tasks"] and self.snapshot["tasks"] and not self.path.exists():
-                    raise FileNotFoundError
-            except (OSError, ValueError, RecursionError):
-                snapshot = self.snapshot
-                self.warning = ("Cannot read file. Showing last valid data." if snapshot["tasks"]
-                                else "Cannot read file. Check the path and JSON.")
-            else:
-                self.warning = ""
-        # A manually supplied file might omit updatedAt. Re-reading unchanged
-        # data must not continuously restart its staleAfter timeout.
-        if snapshot != self.snapshot:
-            self.snapshot = snapshot
-            self.received = now
+            self.warning = ""
+        if snapshot == self.snapshot:
+            changed = old_warning != self.warning
+            for task in self.tasks:
+                changed |= task.advance(now)
+            return changed
+        self.snapshot = snapshot
+        self.received = now
         self.tasks = processes(snapshot, now, self.received)
         # Without a timestamp a dismissal only lasts until the task goes away or resumes.
         self.closed_here = {t.id: t.status for t in self.tasks
                             if t.timestamp is None and self.closed_here.get(t.id) == t.status}
         self._filter_closed()
+        return True
 
     def _filter_closed(self):
         self.tasks = [t for t in self.tasks if not t.closable or
@@ -127,112 +146,28 @@ class Monitor:
 
     def select(self, direction):
         if self.tasks and direction:
-            index = next(i for i, t in enumerate(self.tasks) if t.id == self.selected)
+            selected = self.selected
+            index = next(i for i, t in enumerate(self.tasks) if t.id == selected)
             self.pinned = self.tasks[(index + direction) % len(self.tasks)].id
         else:
             self.pinned = None
 
-    def frame(self, columns, rows, tick=None, mono=False):
-        return render(self.tasks, self.selected, columns, rows, tick=tick, mono=mono,
-                      source=self.path.name if self.path is not None else "Simulation",
-                      warning=self.warning or self.preference_warning, manual=self.pinned is not None,
+    @property
+    def source(self):
+        return self.path.name if self.path is not None else "Simulation"
+
+    def frame(self, columns, rows):
+        return render(self.tasks, self.selected, columns, rows, source=self.source,
+                      warning=self.warning or self.preference_warning,
                       closed=bool(self.snapshot["tasks"]) and not self.tasks)
 
 
-@contextmanager
-def keyboard():
-    if os.name == "nt":
-        import ctypes
-        import msvcrt
-
-        def read():
-            if not msvcrt.kbhit():
-                time.sleep(.025)
-                return ""
-            key = msvcrt.getwch()
-            if key in ("\x00", "\xe0"):
-                return {"H": "k", "P": "j"}.get(msvcrt.getwch(), "")
-            return key
-
-        console = ctypes.windll.kernel32
-        handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
-        mode = ctypes.c_ulong()
-        if not console.GetConsoleMode(handle, ctypes.byref(mode)) or not console.SetConsoleMode(handle, mode.value | 4):
-            raise ctypes.WinError()
-        try:
-            yield read
-        finally:
-            console.SetConsoleMode(handle, mode)
-    else:
-        import select
-        import termios
-        import tty
-
-        fd = sys.stdin.fileno()
-
-        def read():
-            if not select.select([fd], [], [], .1)[0]:
-                return ""
-            key = os.read(fd, 1)
-            if key == b"\x1b":
-                while len(key) < 3 and select.select([fd], [], [], .025)[0]:
-                    part = os.read(fd, 1)
-                    if not part:
-                        break
-                    key += part
-                return {b"\x1b[A": "k", b"\x1b[B": "j", b"\x1bOA": "k", b"\x1bOB": "j"}.get(key, "")
-            return key.decode("ascii", "ignore") if key else "q"
-
-        saved = termios.tcgetattr(fd)
-        try:
-            tty.setcbreak(fd)
-            yield read
-        finally:
-            termios.tcsetattr(fd, termios.TCSADRAIN, saved)
-
-
-def watch(monitor, mono):
-    start = time.monotonic()
-    refresh_at = 0
-    previous, size = [], None
-    with keyboard() as read:
-        try:
-            print("\033[?1049h\033[?25l", end="", flush=True)
-            while True:
-                elapsed = time.monotonic() - start
-                if elapsed >= refresh_at:
-                    monitor.refresh(time.time(), elapsed)
-                    refresh_at = elapsed + .5
-                columns, rows = shutil.get_terminal_size()
-                lines = monitor.frame(columns - 1, rows, int(elapsed * 8), mono)
-                output = []
-                if size != (columns, rows) or len(previous) != len(lines):
-                    size = columns, rows
-                    previous = []
-                    output.append("\033[2J")
-                x = max(1, (columns - 100) // 2 + 1)
-                y = min(3, (rows - len(lines)) // 2) + 1
-                for i, line in enumerate(lines):
-                    if not previous or previous[i] != line:
-                        output.append(f"\033[{y + i};{x}H{line}\033[K")
-                if output:
-                    print("".join(output), end="", flush=True)
-                previous = lines
-                key = read().lower()
-                if key in ("q", "\x03"):
-                    break
-                if key in ("j", "k", "a"):
-                    monitor.select({"j": 1, "k": -1, "a": 0}[key])
-                elif key == "x":
-                    monitor.close_selected()
-        finally:
-            print("\033[0m\033[?25h\033[?1049l", end="", flush=True)
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    shared = bool(os.getenv("PBAR_LAUNCHER"))
+    parser = argparse.ArgumentParser(prog="pbar" if shared else None, description=__doc__)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--file", help="Override PROGRESS_FILE and .progress.json")
+    source.add_argument("--file", help="Use a different file than ~/.the-progress-bar/progress.json"
+                        if shared else "Override PROGRESS_FILE and .progress.json")
     source.add_argument("--demo", action="store_true", help="Simulate processes in memory")
     parser.add_argument("--once", action="store_true", help="Print one plain-text snapshot and exit")
     parser.add_argument("--no-color", action="store_true", help="Disable colors and large digits")
@@ -244,10 +179,15 @@ def main():
         monitor.refresh(time.time(), 0)
         print(*monitor.frame(shutil.get_terminal_size().columns, 120), sep="\n")
         return 2 if monitor.warning else 0
+    if args.no_color:
+        os.environ["NO_COLOR"] = "1"
     try:
-        watch(monitor, args.no_color or bool(os.getenv("NO_COLOR")))
-    except KeyboardInterrupt:
-        pass
+        from terminal_tui import ProgressApp
+    except ModuleNotFoundError as error:
+        print(f"Interactive monitor needs {error.name}. Run track.py --setup or install "
+              "requirements-tui.txt in your environment. Use --once for plain text.", file=sys.stderr)
+        return 2
+    ProgressApp(monitor).run()
 
 
 if __name__ == "__main__":

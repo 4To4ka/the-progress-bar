@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from progress import merge_task, report, resolve_view
 from terminal import Monitor
-from terminal_view import ICONS, Reading, SGR, bar, render, trace, width
+from terminal_view import ICONS, Reading, bar, render, trace, width
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,8 +51,8 @@ class TerminalView(unittest.TestCase):
         self.assertEqual((task.primary, task.caption, task.secondary), ("7", "Ошибок", "142.0 файл/с"))
         self.assertEqual(task.context, "Проверено 3,200 из 10,000")
         self.assertEqual(task.series[-2:], [150, 142])
-        self.assertEqual(SGR.sub("", bar(task, 25, None)), "█" * 8 + "░" * 17)
-        chart = [SGR.sub("", line) for line in trace(task, 25, 3)]
+        self.assertEqual(bar(task, 25), "█" * 8 + "░" * 17)
+        chart = list(trace(task, 25, 3))
         self.assertTrue(any("⠀" < line[7] <= "⣿" for line in chart))
         self.assertTrue(all(set(line[8:]) <= {" ", "·"} for line in chart))
 
@@ -93,14 +93,12 @@ class TerminalView(unittest.TestCase):
         task = reading(title=text * 3, note=text, metrics={"test": {"label": text, "value": 7}},
                        view={"main": "test", "secondary": text, "context": text})
         for columns, rows in [(1, 1), (12, 4), (32, 12), (44, 16), (90, 24), (160, 40)]:
-            for tick in (None, 0):
-                lines = render([task, reading(id="other")], "job", columns, rows, source=text, tick=tick)
-                self.assertLessEqual(len(lines), rows)
-                for line in lines:
-                    self.assertLessEqual(width(line), columns)
-                    self.assertTrue(SGR.sub("", line).isprintable())
-                    if tick is None:
-                        self.assertNotIn("\x1b", line)
+            lines = render([task, reading(id="other")], "job", columns, rows, source=text)
+            self.assertLessEqual(len(lines), rows)
+            for line in lines:
+                self.assertLessEqual(width(line), columns)
+                self.assertTrue(line.isprintable())
+                self.assertNotIn("\x1b", line)
 
     def test_compact_header_and_stage_numbers(self):
         customized = reading(preset="loss", metrics={"loss": .204}, percent=45, view={"main": "loss"})
@@ -115,7 +113,7 @@ class TerminalView(unittest.TestCase):
         self.assertEqual(small.count("Running"), 1)
         self.assertIn("Searching", small)
         task = reading(steps=["Compile", "Link", "Sign"], step=2)
-        large = SGR.sub("", "\n".join(render([task], "job", 80, 24, source="test", tick=1)))
+        large = "\n".join(render([task], "job", 80, 24, source="test"))
         self.assertIn("◆ Link", large)
         self.assertIn("✓ Compile", large)
         self.assertIn("○ Sign", large)
@@ -138,7 +136,7 @@ class TerminalMonitor(unittest.TestCase):
         before = self.file.read_bytes()
         m = self.monitor
         m.refresh(100, 0)
-        self.assertIn("x Close", "\n".join(m.frame(80, 24, tick=0, mono=True)))
+        self.assertTrue(m.tasks[0].closable)
         m.select(1)
         self.assertEqual(m.selected, "b")
         m.close_selected()
@@ -170,7 +168,7 @@ class TerminalMonitor(unittest.TestCase):
         for state in ("running", "paused", "stale", "waiting"):
             report("child", file=self.file, status=state)
             m.refresh(101, 1)
-            self.assertNotIn("x Close", "\n".join(m.frame(80, 24, tick=0, mono=True)))
+            self.assertFalse(m.tasks[0].closable)
             m.close_selected()
             self.assertEqual(m.selected, "child")
             self.assertIsNone(m.tasks[0].parent)
@@ -236,6 +234,28 @@ class TerminalMonitor(unittest.TestCase):
         m.refresh(109, 9)
         self.assertFalse(m.warning)
         self.assertEqual(m.tasks[0].primary, "1")
+
+    def test_cached_data_keeps_ticking_and_detects_replacement(self):
+        task = {"id": "scan", "title": "Scan", "eta": 3, "etaSetAt": 100, "staleAfter": 6}
+        self.file.write_text(json.dumps({"version": 1, "tasks": [task]}))
+        m = self.monitor
+        m.refresh(100, 0)
+        first = m.tasks[0]
+        with patch("terminal.load_snapshot", side_effect=AssertionError), patch("terminal.processes") as build:
+            self.assertFalse(m.refresh(100.5, 0))
+            self.assertFalse(m.refresh(101, 1))
+            self.assertEqual(first.time, "~2s left")
+            self.assertIs(m.tasks[0], first)
+            m.refresh(103, 3)
+            self.assertTrue(first.overdue)
+            self.assertEqual(first.accent, "orange")
+            m.refresh(106, 6)
+            self.assertEqual(first.status, "stale")
+            self.assertFalse(first.overdue)
+            build.assert_not_called()
+        report("scan", file=self.file, title="Back", status="running", percent=30)
+        m.refresh(107, 7)
+        self.assertEqual(m.tasks[0].title, "Back")
 
     def test_cli_pipe_plain_text_path_precedence_and_isolated_demo(self):
         report("x", file=self.file, title="Проверка", percent=63)

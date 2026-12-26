@@ -1,4 +1,4 @@
-"""Turn a validated progress.py snapshot into a terminal frame."""
+"""Shared readings, chart geometry and dependency-free plain-text output."""
 import math
 import re
 import unicodedata
@@ -54,18 +54,21 @@ class Reading:
         self.status = task.get("status", "complete" if fraction == 1 else "running")
         self.closable = self.status in ("complete", "failed")
         self.timestamp = task.get("updatedAt", task.get("startedAt"))
-        updated = task.get("updatedAt", now if received is None else received)
-        if self.status == "running" and "staleAfter" in task and now >= updated + task["staleAfter"]:
-            self.status = "stale"
+        self._data = task
+        self._mode = view.get("time")
+        self._accent = view["accent"]
+        self._expires = None
+        if self.status == "running" and "staleAfter" in task:
+            updated = task.get("updatedAt", now if received is None else received)
+            self._expires = updated + task["staleAfter"]
         done = self.status == "complete"
         self.fraction = 1 if done else fraction
         self.percent = ""
         if self.fraction is not None:
             pct = 100 if self.fraction == 1 else min(99, int(self.fraction * 100 + 1e-6))
             self.percent = f"{pct}%"
-        self.state, self.symbol, state_color = STATUS[self.status]
         self.overdue = False
-        self.time = self.clock(task, view.get("time"), now)
+        self.advance(now)
         self.steps = task.get("steps", [])
         self.step = len(self.steps) if done else task.get("step", 1)
         stage = self.steps[self.step - 1] if self.steps else ""
@@ -73,7 +76,6 @@ class Reading:
         amount = join(number(current), "/ " + number(total) if total else "", unit) if current is not None else ""
 
         self.icon = ICONS[view["icon"]]
-        self.accent = "orange" if self.overdue else state_color or view["accent"]
         self.note = task.get("note", "")
         values = dict(title=self.title, note=self.note, stage=stage or "—", steps=str(len(self.steps)),
                       step=str(self.step) if stage else "—", unit=unit, value="—", current=number(current),
@@ -113,6 +115,17 @@ class Reading:
         if self.note in (self.context, self.secondary):
             self.note = ""
 
+    def advance(self, now):
+        """Advance timers without re-resolving presets, metrics or charts."""
+        before = self.status, self.overdue
+        if self._expires is not None and now >= self._expires:
+            self.status = "stale"
+        self.state, self.symbol, color = STATUS[self.status]
+        self.overdue = False
+        self.time = self.clock(self._data, self._mode, now)
+        self.accent = "orange" if self.overdue else color or self._accent
+        return before != (self.status, self.overdue)
+
     def clock(self, task, mode, now):
         if mode == "none" or self.status not in ("running", "complete"):
             return ""
@@ -147,11 +160,7 @@ def processes(snapshot, now, received=None):
     return [t for root in roots for t in (root, *children.get(root.id, []))]
 
 
-# Only the renderer emits control characters. Clip imported text in terminal
-# cells so wide titles cannot push the status column onto the next line.
-SGR = re.compile(r"\x1b\[[0-9;]*m")
-
-
+# Clip untrusted text in terminal cells before it reaches either renderer.
 def cells(c):
     if unicodedata.combining(c) or c in "\ufe0e\ufe0f":
         return 0
@@ -159,7 +168,7 @@ def cells(c):
 
 
 def width(text):
-    return sum(map(cells, SGR.sub("", text)))
+    return sum(map(cells, text))
 
 
 def clip(text, limit):
@@ -175,59 +184,26 @@ def clip(text, limit):
             return text[:i] + "…"
 
 
-def rgb(hex_code):
-    return tuple(bytes.fromhex(hex_code))
-
-
-def mix(a, b, t):
-    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
-
-
-def color(rgb, background=False):
-    r, g, b = rgb
-    return f"\033[{48 if background else 38};2;{r};{g};{b}m"
-
-
-CANVAS, PANEL, INK, SOFT, TRACK = map(rgb, ("10141f", "191f30", "edf4ff", "a7b3cd", "39445e"))
-ACCENTS = {
-    name: (rgb(start), rgb(end)) for name, start, end in (
-        ("blue", "518aff", "72deff"), ("mint", "24c6a9", "8fffc9"),
-        ("violet", "9976ff", "e4b7ff"), ("orange", "ff924d", "ffda84"),
-        ("gray", "8998b8", "d2deef"), ("red", "fa577e", "ffa69a"))
-}
-RESET = "\033[0m"
-
-
-def ink(text, tint=INK, bold=False):
-    return color(tint) + ("\033[1m" + text + "\033[22m" if bold else text)
-
-
-def pair(left, right, size, left_color=INK, right_color=SOFT, bold=False):
+def pair(left, right, size):
     right = clip(right, size // 2)
     left = clip(left, size - (width(right) + 1 if right else 0))
-    return ink(left, left_color, bold) + " " * (size - width(left) - width(right)) + ink(right, right_color)
+    return left + " " * (size - width(left) - width(right)) + right
 
 
-def gradient(text, colors):
-    return "".join(ink(c, mix(*colors, i / max(1, len(text) - 1))) for i, c in enumerate(text))
-
-
-def bar(task, size, tick, thin=False):
-    colors = ACCENTS[task.accent]
+def bar(task, size, tick=None, thin=False):
     track = "─" if thin else "░"
     if task.fraction is None:
         if task.status != "running" or tick is None:
-            return ink("·" * size, TRACK)
+            return "·" * size
         pulse = min(size, max(2, size // 7))
         phase = (tick / 12) % 2
         start = round((size - pulse) * (1 - abs(1 - phase)))
-        return (ink(track * start, TRACK) + gradient("━" * pulse, colors)
-                + ink(track * (size - pulse - start), TRACK))
+        return track * start + "━" * pulse + track * (size - pulse - start)
     full, part = divmod(int(task.fraction * size * 8), 8)
     fill = ("━" if thin else "█") * full
     if part and not thin:
         fill += " ▏▎▍▌▋▊▉"[part]
-    return gradient(fill, colors) + ink(track * (size - len(fill)), TRACK)
+    return fill + track * (size - len(fill))
 
 
 # Six scan lines per glyph, two per terminal row. Use normal text when a
@@ -273,104 +249,37 @@ def trace(task, size, height):
         for row in range(min(y, prev), max(y, prev) + 1):
             dots[row // 4][x // 2] |= masks[x % 2][row % 4]
         prev = y
-    colors = ACCENTS[task.accent]
     for i, row in enumerate(dots):
-        line = []
-        for x, mask in enumerate(row):
-            if mask:
-                line.append(ink(chr(0x2800 + mask), mix(*colors, x / max(1, end // 2))))
-            elif x == end // 2 and i > prev // 4:
-                line.append(ink("┊", colors[0]))
-            else:
-                line.append(ink("·" if x % 4 == 0 else " ", TRACK))
-        yield "".join(line)
+        yield "".join(chr(0x2800 + mask) if mask else
+                      "┊" if x == end // 2 and i > prev // 4 else
+                      "·" if x % 4 == 0 else " " for x, mask in enumerate(row))
 
 
-def focus(task, size, room, tick, mono):
-    accent = ACCENTS[task.accent][1]
-    symbol = task.symbol
-    if tick is not None and task.status == "running":
-        symbol = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[tick % 10]
-    state = symbol + " " + task.state
-    title = task.title if width(task.title) + width(state) + 4 <= size else task.short_title
-    title = task.icon + "  " + title
-    main = join(task.primary, task.caption)
-    if room < 4:
-        yield pair(task.short_title, main or task.percent or task.state, size, INK, accent, True)
-        if room >= 2:
-            yield pair(state, task.time if task.overdue else task.secondary, size, accent)
-        if room >= 3:
-            yield bar(task, size, tick)
-        return
-    yield pair(title, state, size, INK, accent, True)
-    context = task.context
-    if not main and not task.secondary:
-        # A note may be the only information beyond the status in the title.
-        if context:
-            yield ink(clip(context, size), SOFT)
-        yield bar(task, size, tick)
-        if task.note or task.time:
-            yield pair(task.note, task.time, size)
-        return
+def stages(task, size):
+    items = []
+    for i, name in enumerate(task.steps, 1):
+        marker = "✓" if i < task.step or task.status == "complete" else "◆" if i == task.step else "○"
+        items.append(marker + " " + clip(name, size))
+    line = " ─ ".join(items)
+    if width(line) > size:
+        line = clip(f"{task.step}/{len(task.steps)}  " + task.steps[task.step - 1], size)
+    return line
+
+
+def context(task):
     if task.percent and task.percent != task.primary:
-        context = join(task.percent, "·" if context else "", context)
-    extra = room - 4
-    note = task.note if extra else ""
-    extra -= bool(note)
-    chart = len(task.series) > 1
-    visual = (chart or task.show_steps) and extra > 0
-    extra -= bool(visual)
-    value = task.ordinal or task.primary
-    large = (extra >= 3 and size >= 42 and not mono and tick is not None
-             and value and all(c in FONT for c in value)
-             and width(digits(value, 0)) + width(task.caption) + width(task.secondary) + 5 <= size)
-    extra -= 2 if large else 0
-    height = min(3, 1 + extra - int(large)) if visual and chart else 1
-    extra -= height - 1
-    if extra:
-        yield ""
-    if large:
-        for y in range(3):
-            left = digits(value, y)
-            if y == 1 and task.caption:
-                left += "  " + clip(task.caption, size)
-            # Keep leading spaces in the pixel glyphs.
-            right = clip(task.secondary, size - width(left) - 1) if y == 1 else ""
-            yield ink(left) + " " * (size - width(left) - width(right)) + ink(right, accent, True)
-    else:
-        yield pair(main, task.secondary, size, INK, accent, True)
-    if extra > 1 and (large or chart):
-        yield ""
-    if visual and chart:
-        yield from trace(task, size, height)
-    elif visual:
-        stages = []
-        for i, name in enumerate(task.steps, 1):
-            done = i < task.step or task.status == "complete"
-            active = not done and i == task.step
-            marker = "✓ " if done else "◆ " if active else "○ "
-            stages.append(ink(marker + clip(name, size), SOFT if i > task.step else accent, active))
-        stages = ink(" ─ ", TRACK).join(stages)
-        if width(stages) > size:
-            current = f"{task.step}/{len(task.steps)}  " + task.steps[task.step - 1]
-            stages = ink(clip(current, size), accent)
-        yield stages
-    yield bar(task, size, tick)
-    yield pair(context, task.time, size, SOFT)
-    if note:
-        yield ink(clip(note, size), SOFT if task.status == "running" else accent)
+        return join(task.percent, "·" if task.context else "", task.context)
+    return task.context
 
 
-def process_row(task, size, selected, tick):
-    accent = ACCENTS[task.accent][1]
+def process_row(task, size, selected, tick=None):
+    """Return the title, metric, bar and percentage in aligned columns."""
     marker = "❯ " if selected else "  "
     prefix = ("└ " if task.parent else "") + task.icon + " "
     status = task.time if task.overdue else task.state if task.status != "running" else ""
-    value = join(task.primary, task.caption) or task.percent or task.state
     if size < 40:
-        if status:
-            value = status
-        return pair(marker + prefix + task.short_title, value, size, INK, accent, selected)
+        value = status or join(task.primary, task.caption) or task.percent or task.state
+        return pair(marker + prefix + task.short_title, value, size), "", "", ""
     bar_size = min(22, size // 4)
     metric_size = min(24, size // 4) if size >= 60 else 0
     title_size = size - bar_size - metric_size - 10
@@ -378,74 +287,45 @@ def process_row(task, size, selected, tick):
     if width(title) > title_size:
         title = prefix + task.short_title
     title = clip(title, title_size)
-    line = ink(marker, accent) + ink(title, INK if selected else SOFT, selected)
-    line += " " * (1 + title_size - width(title))
-    if metric_size:
-        metric = join(task.primary, task.caption) if task.primary != task.percent else task.secondary
-        metric = clip(status or metric or task.context, metric_size - 2)
-        line += ink(metric, accent if status else SOFT) + " " * (metric_size - width(metric))
+    title = marker + title + " " * (1 + title_size - width(title))
+    metric = join(task.primary, task.caption) if task.primary != task.percent else task.secondary
+    metric = clip(status or metric or task.context, metric_size - 2)
+    metric += " " * (metric_size - width(metric))
     pct = task.percent or "—"
     if not metric_size and task.status != "running":
         pct = task.symbol + pct
-    return line + bar(task, bar_size, tick, thin=True) + ink(pct.rjust(7), accent)
+    return title, metric, bar(task, bar_size, tick, thin=True), pct.rjust(7)
 
 
-def render(tasks, selected, columns, rows, *, source, tick=None, mono=False, warning="", manual=False,
-           closed=False):
-    """Render a bounded frame. A missing tick requests a static, plain-text snapshot."""
-    static = tick is None
+def render(tasks, selected, columns, rows, *, source, warning="", closed=False):
+    """A plain snapshot for --once, pipes and dumb terminals."""
     size = max(1, min(columns, 100))
-    pad = 2 if size >= 44 else 0
-    inner = size - pad * 2
     lines = []
-
-    def add(text="", background=CANVAS):
-        if static or mono:
-            lines.append(" " * pad + SGR.sub("", text).rstrip() if text else "")
-        else:
-            text = " " * pad + text + " " * (size - pad - width(text))
-            lines.append(color(background, True) + text + RESET)
-
     if rows >= 7 or not tasks:
-        brand = "The Progress Bar" if size >= 40 else "Progress"
-        mark = gradient("////", ACCENTS["blue"]) + "  " if size >= 30 else ""
-        add(mark + pair(brand, source, inner - width(mark), INK, ACCENTS["blue"][1], True))
-        if rows >= 15:
-            add()
+        lines.append(pair("The Progress Bar", source, size))
     if warning:
-        add(ink(clip("! " + warning, inner), ACCENTS["orange"][1]))
-    if not tasks:
-        if not warning:
-            if closed:
-                add(ink(clip("Waiting for new processes…", inner), SOFT))
-            else:
-                add(ink(clip("Waiting for the first process…", inner), SOFT))
-                add(ink(clip("Try python3 terminal.py --demo", inner)))
-    else:
-        index = next((i for i, task in enumerate(tasks) if task.id == selected), 0)
-        footer = int(not static and rows >= 7)
-        room = rows - len(lines) - footer
-        reserve = min(len(tasks) + 1, max(0, room - 9)) if len(tasks) > 1 else 0
-        for line in focus(tasks[index], inner, min(12, room - reserve), tick, mono):
-            add(line)
-        available = rows - len(lines) - footer
-        if len(tasks) > 1 and available >= 2:
-            if available > len(tasks) + 1:
-                add()
-                available -= 1
-            count = available - 1
-            start = max(0, min(index - count // 2, len(tasks) - count))
-            add(pair("Processes", f"{index + 1} / {len(tasks)}", inner, SOFT))
-            for task in tasks[start:start + count]:
-                current = task is tasks[index]
-                add(process_row(task, inner, current, tick),
-                    mix(PANEL, ACCENTS[task.accent][0], .16) if current else CANVAS)
-    if not static and len(lines) < rows:
-        if len(lines) + 1 < rows:
-            add()
-        follow = "a Auto" if manual else "Auto"
-        keys = "↑↓ Select    " + follow if len(tasks) > 1 else ""
-        if tasks and tasks[index].closable:
-            keys = keys + "    x Close" if keys and inner >= 39 else "x Close"
-        add(pair(keys, "q Quit", inner, SOFT))
-    return lines[:rows]
+        lines.append(clip("! " + warning, size))
+    if not tasks and not warning:
+        lines.append(clip("Waiting for new processes…" if closed else "Waiting for the first process…", size))
+    if tasks:
+        task = next((t for t in tasks if t.id == selected), tasks[0])
+        main = join(task.primary, task.caption)
+        title = task.title if width(task.title) + width(task.state) + 6 <= size else task.short_title
+        if rows - len(lines) < 4:
+            lines.append(pair(title, main or task.state, size))
+        else:
+            lines.append(pair(task.icon + "  " + title, task.state, size))
+            if main or task.secondary:
+                lines.append(pair(main, task.secondary, size))
+            if len(task.series) > 1:
+                lines.extend(trace(task, size, 3))
+            elif task.show_steps:
+                lines.append(stages(task, size))
+            lines.append(bar(task, size))
+            lines.append(pair(context(task), task.time, size))
+            if task.note:
+                lines.append(clip(task.note, size))
+        if len(tasks) > 1:
+            lines.append(clip("Processes", size))
+            lines.extend("".join(process_row(t, size, t is task)) for t in tasks)
+    return [line.rstrip() for line in lines[:rows]]
