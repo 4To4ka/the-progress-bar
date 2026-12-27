@@ -1,13 +1,8 @@
 # The Progress Bar
 
-Следите за сборкой, загрузкой или обучением модели в macOS, Windows, терминале и браузере. На одном компьютере всё работает без сети. Для нескольких устройств можно подключить собственный сервер или многопользовательский сервис.
+Следите за сборкой, загрузкой или обучением модели в [macOS](#приложение-macos), [Windows](#приложение-windows), [терминале](#в-отдельном-терминале) и [браузере](#демо-без-агента). На одном компьютере всё работает без сети. Для нескольких устройств можно подключить собственный сервер или многопользовательский сервис.
 
 [Архитектура системы](ARCHITECTURE.md) · [Установить скилл](#установка-скилла) · [Запустить демо](#демо-без-агента) · [Пресеты](#пресеты) · [Python и JSONL](#python-и-потоки-jsonl) · [Скачать ZIP](https://github.com/4To4ka/the-progress-bar/archive/refs/heads/main.zip)
-
-<p align="center">
-  <a href="widgets.png"><img src="widgets.png" width="35%" alt="Виджеты macOS, Windows, iOS и Android в галерее"></a>
-  <a href="terminal.png"><img src="terminal.png" width="62%" alt="Терминал с графиком скорости загрузки и списком процессов"></a>
-</p>
 
 ## Приложение macOS
 
@@ -33,16 +28,30 @@ open "dist/The Progress Bar.app" --args --demo
 
 ## Приложение Windows
 
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="windows/screenshots/tasks-light.png">
-    <img src="windows/screenshots/tasks.png" width="46%" alt="Задачи в панели трея Windows">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="windows/screenshots/widget-light.png">
-    <img src="windows/screenshots/widget.png" width="41%" alt="Виджет Windows с графиком скорости загрузки">
-  </picture>
-</p>
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="windows/screenshots/widget-light.png">
+  <source media="(max-width: 600px)" srcset="windows/screenshots/widget.png">
+  <source media="(prefers-color-scheme: light)" srcset="windows/screenshots/overview-light.png">
+  <img src="windows/screenshots/overview.png" alt="The Progress Bar в Windows 11. В панели трея три активные задачи, в плавающем виджете загрузка модели на 68 % и график скорости.">
+</picture>
+
+Панель трея и виджет в Windows 11 · [Светлая тема](windows/screenshots/overview-light.png) · [Тёмная тема](windows/screenshots/overview.png)
+
+<details>
+<summary>Все окна приложения в обеих темах</summary>
+
+Снимки сделаны в The Progress Bar 1.0.1 (WinUI 3) на тестовом фоне. В приложении открыт файл [`demo.json`](windows/tests/desktop.json) из поставки.
+
+| Светлая тема | Тёмная тема |
+| :---: | :---: |
+| ![Список задач в трее, светлая тема](windows/screenshots/tasks-light.png) | ![Список задач в трее, тёмная тема](windows/screenshots/tasks.png) |
+| ![Плавающий виджет, светлая тема](windows/screenshots/widget-light.png) | ![Плавающий виджет, тёмная тема](windows/screenshots/widget.png) |
+| ![Подробности загрузки модели, светлая тема](windows/screenshots/detail-light.png) | ![Подробности загрузки модели, тёмная тема](windows/screenshots/detail.png) |
+| ![Источники данных, светлая тема](windows/screenshots/sources-light.png) | ![Источники данных, тёмная тема](windows/screenshots/sources.png) |
+| ![Добавление сервера, светлая тема](windows/screenshots/pair-light.png) | ![Добавление сервера, тёмная тема](windows/screenshots/pair.png) |
+| ![Настройки виджета, светлая тема](windows/screenshots/settings-light.png) | ![Настройки виджета, тёмная тема](windows/screenshots/settings.png) |
+
+</details>
 
 Откройте **The Progress Bar** из меню «Пуск» после установки MSI или запустите `TheProgressBar.exe` из распакованного ZIP. Для сборки пакетов из исходников на Windows x64 выполните `./windows/Build.ps1` в PowerShell. В [руководстве для Windows](windows/README.md) описаны сборка, переносимый режим и проверки.
 
@@ -137,7 +146,7 @@ git clone https://github.com/4To4ka/the-progress-bar.git
 cd the-progress-bar
 ```
 
-**В браузере** откройте локальный `index.html`. В галерее можно сравнить строку меню macOS, трей Windows, Live Activity на iPhone и уведомления Android. Меню под телефонами меняет размер и оформление виджетов. Это HTML-прототип без установки системных приложений и синхронизации между устройствами.
+**В браузере** откройте локальный `index.html`. В [галерее прототипов](widgets.png) можно сравнить строку меню macOS, трей Windows, Live Activity на iPhone и уведомления Android. Меню под телефонами меняет размер и оформление виджетов. Галерея работает без установки системных приложений и синхронизации между устройствами.
 
 **В терминале** после установки запустите `pbar --demo`. Для запуска прямо из корня проекта можно подготовить монитор так.
 
@@ -175,6 +184,8 @@ python3 /path/to/the-progress-bar/scripts/track.py tests-8 --title "Tests" --eta
 Если диалог выбора файлов скрывает `.progress.json`, включите показ скрытых файлов или введите полный путь. Служебный файл `.progress.json.lock` выбирать не нужно. При запуске через Python для Windows у обоих файлов установлен атрибут Hidden. Путь задаётся через `--file PATH`, затем учитывается переменная `PROGRESS_FILE`, по умолчанию используется текущая папка. Для нескольких рабочих папок укажите один абсолютный путь. Старый файл можно продолжить через `--file progress.json`.
 
 ## В отдельном терминале
+
+![Терминальный монитор с графиком скорости загрузки и списком задач](terminal.png)
 
 | Команда | Что покажет |
 | --- | --- |
