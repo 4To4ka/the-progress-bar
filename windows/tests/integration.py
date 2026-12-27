@@ -1,7 +1,8 @@
-"""Loopback smoke test for the real CLI, HTTP service and Windows reader.
+"""Loopback smoke test for the real CLI, HTTP service and a desktop reader.
 
 Run after building ProgressBar.Core.Tests (Debug) with a Python environment
-containing the server dependencies. No existing profiles or accounts are used.
+containing the server dependencies. Pass --reader PATH for a standalone client test executable.
+No existing profiles or accounts are used.
 """
 import contextlib
 import http.client
@@ -74,10 +75,10 @@ def exercise(url, port, password, database, reader):
     publish(*build, "40")
     publish("--sync", "--wait", "10")
 
-    with process(["dotnet", str(reader), "--integration", url, str(database)]) as client:
+    with process([*reader, "--integration", url, str(database)]) as client:
         def expect(message):
             if client.stdout.readline().strip() != message:
-                raise RuntimeError("Windows reader failed before " + message)
+                raise RuntimeError("Desktop reader failed before " + message)
 
         approve(client.stdout.readline().strip())
         expect("next")
@@ -97,9 +98,13 @@ def exercise(url, port, password, database, reader):
 
 
 def main():
-    reader = ROOT / "windows/ProgressBar.Core.Tests/bin/Debug/net8.0/ProgressBar.Core.Tests.dll"
-    if not reader.is_file():
-        raise SystemExit("Run dotnet build windows/ProgressBar.Core.Tests first")
+    if len(sys.argv) == 3 and sys.argv[1] == "--reader":
+        reader = [str(Path(sys.argv[2]).resolve())]
+    else:
+        dll = ROOT / "windows/ProgressBar.Core.Tests/bin/Debug/net8.0/ProgressBar.Core.Tests.dll"
+        if not dll.is_file():
+            raise SystemExit("Run dotnet build windows/ProgressBar.Core.Tests first")
+        reader = ["dotnet", str(dll)]
     os.environ["PBAR_NO_BACKGROUND"] = "1"
     with socket.socket() as sock, tempfile.TemporaryDirectory(prefix="pbar-integration-") as directory:
         sock.bind(("127.0.0.1", 0))
@@ -121,7 +126,7 @@ def main():
         finally:
             server.should_exit = True
             thread.join(10)
-    print("Passed: two writers, CLI, SQLite, server, merged Windows readings, offline progress, expiry and logout.")
+    print("Passed: two writers, CLI, SQLite, server, merged desktop readings, offline progress, expiry and logout.")
 
 
 if __name__ == "__main__":
