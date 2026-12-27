@@ -11,6 +11,17 @@
 
 ## Приложение macOS
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="macos/screenshots/menu-pinned-light.png">
+    <img src="macos/screenshots/menu-pinned-dark.png" width="43%" alt="Панель в строке меню macOS. Закреплено обучение классификатора, выполнено 45%">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="macos/screenshots/widget-light.png">
+    <img src="macos/screenshots/widget-dark.png" width="48%" alt="Плавающий виджет macOS. Модель загружена на 68%, скорость 52 МБ/с">
+  </picture>
+</p>
+
 [Нативное приложение для macOS 14+](macos/README.md) показывает задачи в строке меню, основном окне и плавающем виджете. Для сборки из корня репозитория понадобятся Command Line Tools или Xcode со Swift 5.10+.
 
 ```sh

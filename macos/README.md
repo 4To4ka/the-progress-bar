@@ -2,14 +2,23 @@
 
 Клиент показывает задачи в строке меню, в окне приложения и в плавающем виджете. Нужна macOS 14 или новее. SwiftUI и AppKit отвечают за интерфейс. Для просмотра достаточно самого приложения.
 
-<p>
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/tasks-light.png">
-    <img src="screenshots/tasks-dark.png" width="55%" alt="Задачи в окне приложения macOS">
+    <img src="screenshots/tasks-dark.png" width="91%" alt="Окно приложения. Сборка выполнена на 56%, идёт второй из трёх этапов">
+  </picture>
+</p>
+
+В меню можно закрепить задачу, а в плавающем виджете — следить за её показателями. Ниже два примера из деморежима.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/menu-pinned-light.png">
+    <img src="screenshots/menu-pinned-dark.png" width="43%" alt="В меню закреплено обучение классификатора, выполнено 45%">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/widget-light.png">
-    <img src="screenshots/widget-dark.png" width="40%" alt="Плавающий виджет со скоростью загрузки">
+    <img src="screenshots/widget-dark.png" width="48%" alt="Виджет загрузки модели с графиком скорости и оценкой оставшегося времени">
   </picture>
 </p>
 
@@ -68,7 +77,9 @@ python3 progress.py --store "$db" "$job" --current 10 --status complete
 ./macos/preview.sh
 ```
 
-Первый скрипт запускает проверки Swift с общими примерами пресетов и временным HTTP-сервером на локальном интерфейсе. Второй сохраняет снимки интерфейса в обеих темах в `.build/mac-preview/`. Снимки содержат SwiftUI-представления без системных рамок и теней окон.
+Первый скрипт запускает проверки Swift с общими примерами пресетов и временным HTTP-сервером на локальном интерфейсе. Второй отрисовывает SwiftUI в светлой и тёмной темах в невидимом окне и сохраняет PNG в `.build/mac-preview/`. Для примеров используется только [встроенный снимок задач](../windows/tests/desktop.json). Рабочий стол, системные рамки и тени окон в изображения не попадают.
+
+Команда `./macos/preview.sh --readme` также обновляет шесть иллюстраций в `macos/screenshots/` для обоих README.
 
 Для сквозного теста подготовьте Python 3.12 с серверными зависимостями. Тест использует [общий сценарий настольных клиентов](../windows/tests/integration.py) с двумя отправителями, временной SQLite и локальным экземпляром FastAPI.
 
