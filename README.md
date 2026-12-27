@@ -2,7 +2,7 @@
 
 Следите за сборкой, загрузкой или обучением модели в Windows, терминале и браузере. На одном компьютере всё работает без сети. Для нескольких устройств можно подключить собственный сервер или многопользовательский сервис.
 
-[Установить скилл](#установка-скилла) · [Запустить демо](#демо-без-агента) · [Пресеты](#пресеты) · [Python и JSONL](#python-и-потоки-jsonl) · [Скачать ZIP](https://github.com/4To4ka/the-progress-bar/archive/refs/heads/main.zip)
+[Архитектура системы](ARCHITECTURE.md) · [Установить скилл](#установка-скилла) · [Запустить демо](#демо-без-агента) · [Пресеты](#пресеты) · [Python и JSONL](#python-и-потоки-jsonl) · [Скачать ZIP](https://github.com/4To4ka/the-progress-bar/archive/refs/heads/main.zip)
 
 <p align="center">
   <a href="widgets.png"><img src="widgets.png" width="35%" alt="Виджеты macOS, Windows, iOS и Android в галерее"></a>
