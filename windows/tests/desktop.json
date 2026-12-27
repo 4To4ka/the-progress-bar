@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "featured": "upload",
+  "tasks": [
+    {
+      "id": "upload",
+      "title": "Загрузка модели",
+      "preset": "speed",
+      "current": 8.2, "total": 12, "unit": "ГБ",
+      "eta": 91,
+      "metrics": {"speed": {"unit": "МБ/с", "history": [29, 33, 31, 26, 34, 41, 38, 42, 44, 37, 39, 43, 42, 45, 50, 48, 47, 49, 51, 52]}}
+    },
+    {
+      "id": "train", "title": "Обучение классификатора",
+      "preset": "loss", "current": 9, "total": 20, "unit": "эпох",
+      "metrics": {"loss": {"history": [0.83, 0.41, 0.32, 0.24, 0.21, 0.204]}},
+      "view": {"accent": "violet"}, "eta": 1380
+    },
+    {
+      "id": "build", "title": "Сборка приложения", "preset": "steps", "view": {"accent": "orange"},
+      "steps": ["Подготовка", "Сборка", "Проверка"], "step": 2, "percent": 56
+    },
+    {"id": "lint", "title": "Проверка кода", "percent": 100, "status": "complete"}
+  ]
+}

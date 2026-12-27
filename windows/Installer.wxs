@@ -1,0 +1,25 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="The Progress Bar" Manufacturer="The Progress Bar"
+           Version="$(var.Version)" UpgradeCode="395E728C-E863-4548-9691-76424D91D75B"
+           Scope="perMachine" InstallerVersion="500" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of The Progress Bar is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
+    <Icon Id="ProductIcon" SourceFile="$(var.ProductIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="The Progress Bar" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu" Guid="9D635BE2-61FE-4373-B533-9C68132E50DD">
+        <Shortcut Id="LaunchApp" Name="The Progress Bar" Target="[INSTALLFOLDER]TheProgressBar.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="ProductIcon" />
+        <RegistryValue Root="HKLM" Key="Software\The Progress Bar" Name="InstallDir"
+                       Value="[INSTALLFOLDER]" Type="string" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Desktop" Title="The Progress Bar">
+      <Files Directory="INSTALLFOLDER" Include="$(var.PublishDir)\**" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+  </Package>
+</Wix>
