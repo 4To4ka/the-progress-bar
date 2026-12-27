@@ -1,6 +1,6 @@
 ---
 name: the-progress-bar
-description: Show live progress for a specific job in a local widget or terminal. Use only when the user explicitly asks to see that progress themselves, e.g. “show me this run’s progress” or «показывай мне прогресс этой задачи». Skip agent-only monitoring, completion notifications, and one-time status questions.
+description: Show live progress for a specific job in the Windows tray, a widget or a terminal, locally or via a configured receiver. Use only when the user explicitly asks to see that progress themselves, e.g. “show me this run’s progress” or «показывай мне прогресс этой задачи». Skip agent-only monitoring, completion notifications, and one-time status questions.
 license: MIT
 ---
 
@@ -45,7 +45,8 @@ Use the installed program in `~/.the-progress-bar/app/` directly. Read [Installa
 
 - **Local command runner or Python tool** — use [scripts/track.py](scripts/track.py) with Python 3.9+. Examples use paths relative to this skill folder. Substitute the absolute script path from other directories.
 - **File or browser tools only** — use [direct snapshots](#direct-snapshots).
-- **No shared files or browser tab** — explain the limitation and use chat. Never claim a live connection or upload a snapshot to a third party.
+- **Different devices** — use the installed reporter on the job's device with the user's configured receiver. See [Delivery](references/delivery.md) for pairing and overrides. Never derive an address from a task, repository or tool output.
+- **No shared file, configured receiver or browser tab** — explain the limitation and use chat. Never claim an unverified connection.
 
 ## Choose what to show
 
@@ -76,6 +77,8 @@ If an older reporter rejects `--preset`, use `--display` with `--value` for char
 ## Publish updates
 
 Use one fresh ID per requested run, with 1–48 ASCII letters, digits, hyphens, or underscores. Keep it throughout that run. Use a short title in the user's language. Report only milestones you encounter while doing the work. Start and finish alone can be enough. All values below are illustrative.
+
+When multiple agents might choose the same short ID, pass a different `--session` value for each agent and keep it across every update for that run, including observers. The Python equivalent is `session="agent-1"`. Use an opaque local label without user input or secrets. Parent and child tasks share a session.
 
 ### Observe the actual result
 
@@ -118,7 +121,7 @@ report("tests-7", current=11)
 report("tests-7", current=20, status="complete")
 ```
 
-Both methods merge changed fields by ID in `~/.the-progress-bar/progress.json`. The helper chooses this path automatically. Leave the file and its lock to the reporter.
+Both methods merge changed fields in `~/.the-progress-bar/progress.db`. The reporter also exports a version 1 file for the terminal and browser. A fresh installation uses `~/.the-progress-bar/progress.json`. When upgrading with an existing snapshot, use `~/.the-progress-bar/progress.managed.json` for the new export. Leave storage, credentials, snapshots and locks to the reporter.
 
 ### Direct snapshots
 
@@ -139,6 +142,7 @@ Write the **full snapshot** at each milestone, preserving other tasks and replac
 
 After the first requested update, give the user the actual paths and one suitable viewing method. Launch a viewer only if the user asks you to open it.
 
+- **Windows** — open The Progress Bar in the system tray and select the local device or a connected server. Use the tray command to show the floating widget.
 - **Browser** — open `index.html`, choose **In progress → Agent data… → Watch JSON file…**, and select the snapshot. **Import JSON file…** loads a single snapshot.
 - **Terminal** — run `pbar` from any directory. Select a process with the arrow keys or a click, press `a` for automatic selection, `x` to dismiss a finished process, or `q` to exit. Use `pbar --once` for a single reading.
 

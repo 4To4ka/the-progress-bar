@@ -3,6 +3,9 @@
 /.progress.json.lock
 /progress.json
 /progress.json.lock
+/progress.db*
+/.progress.db*
+/progress.managed.json*
 
 # Local development
 __pycache__/
@@ -10,6 +13,11 @@ __pycache__/
 /node_modules/
 .DS_Store
 /.env
+/.build/
+/windows/**/bin/
+/windows/**/obj/
+/windows/**/publish/
+/dist/
 
 # Only the design references pinned in skills.lock.json belong here.
 /.agents/*

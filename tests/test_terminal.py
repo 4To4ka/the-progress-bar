@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from progress import merge_task, report, resolve_view
+from progress import merge_task, report, resolve_view, save
 from terminal import Monitor
 from terminal_view import ICONS, Reading, bar, render, trace, width
 
@@ -208,7 +208,8 @@ class TerminalMonitor(unittest.TestCase):
         m.select(0)
         self.assertEqual(m.selected, "a")
         m.select(1)
-        self.file.write_text('{"version":1,"tasks":[{"id":"d","title":"Next"}]}')
+        # Windows disallows truncating a Hidden file. Replace it as a producer would.
+        save(self.file, {"version": 1, "tasks": [{"id": "d", "title": "Next"}]})
         m.refresh(102, 2)
         self.assertEqual(m.selected, "d")
         self.assertIsNone(m.pinned)

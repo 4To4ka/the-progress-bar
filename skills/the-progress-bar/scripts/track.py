@@ -19,10 +19,12 @@ import zipfile
 
 GITHUB_REPO = "4To4ka/the-progress-bar"
 LOCK = "requirements-tui.txt"
-FILES = ("progress.py", "index.html", "terminal.py", "terminal_view.py", "terminal_tui.py", LOCK)
+FILES = ("progress.py", "progress_store.py", "progress_sync.py", "index.html",
+         "terminal.py", "terminal_view.py", "terminal_tui.py", LOCK)
 HOME = Path.home() / ".the-progress-bar"
 APP = HOME / "app"
 SNAPSHOT = HOME / "progress.json"
+STORE = HOME / "progress.db"
 VENV = HOME / "venv"
 WINDOWS = os.name == "nt"
 PYTHON = VENV / ("Scripts/python.exe" if WINDOWS else "bin/python")
@@ -180,16 +182,24 @@ def setup(args=()):
                     backup.rename(APP)
                 raise
     print(f"Viewer: {APP / 'index.html'}")
-    print(f"Snapshot: {SNAPSHOT}")
+    print(f"Store: {STORE}")
+    managed = HOME / "progress.managed.json"
+    print(f"Snapshot: {managed if managed.exists() or SNAPSHOT.exists() and not STORE.exists() else SNAPSHOT}")
 
 
 def report(task_id, **fields):
-    """Use the installed reporter directly in a Python host without spawning a process."""
+    """Call the installed reporter in-process. Use background=False to queue delivery only."""
     program = APP / "progress.py"
     if not program.is_file():
         raise ValueError("Run setup() first.")
-    publish = run_path(str(program))["report"]
-    return publish(task_id, file=SNAPSHOT, **fields)
+    if "file" not in fields and "store" not in fields:
+        fields["store"] = STORE
+    sys.path.insert(0, str(APP))
+    try:
+        publish = run_path(str(program))["report"]
+        return publish(task_id, **fields)
+    finally:
+        sys.path.remove(str(APP))
 
 
 def main(args):
@@ -205,11 +215,12 @@ def main(args):
     if watch:
         python = str(PYTHON) if PYTHON.is_file() else sys.executable
         return subprocess.call([python, "-EsB", str(program), *args[1:]],
-                               env=dict(os.environ, PROGRESS_FILE=str(SNAPSHOT)))
+                               env=dict(os.environ, PROGRESS_FILE=str(SNAPSHOT), PBAR_LAUNCHER="1"))
     # Everything after --run belongs to the child, including any --file it takes.
     split = args.index("--run") if "--run" in args else len(args)
-    return subprocess.call([sys.executable, "-EsB", str(program), *args[:split],
-                            "--file", str(SNAPSHOT), *args[split:]])
+    explicit = any(arg.split("=", 1)[0] in ("--file", "--store") for arg in args[:split])
+    target = [] if explicit else ["--store", str(STORE)]
+    return subprocess.call([sys.executable, "-EsB", str(program), *target, *args])
 
 
 if __name__ == "__main__":

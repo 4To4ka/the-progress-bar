@@ -11,7 +11,7 @@ python3 scripts/track.py --setup
 pbar --help
 ```
 
-Setup downloads [4To4ka/the-progress-bar](https://github.com/4To4ka/the-progress-bar) from `main`, installs the program in `~/.the-progress-bar/app/`, and prints the viewer and snapshot paths. The snapshot is created on the first update.
+Setup downloads [4To4ka/the-progress-bar](https://github.com/4To4ka/the-progress-bar) from `main`, installs the program in `~/.the-progress-bar/app/`, and prints the viewer, database and snapshot paths. Publishing locally requires Python's standard `sqlite3` module. The first update creates the database and snapshot. [Server delivery](delivery.md) is optional.
 
 For the interactive monitor, setup creates `~/.the-progress-bar/venv/` and installs pinned Textual dependencies from PyPI. When Python lacks the standard virtual environment tools, setup downloads a versioned virtualenv archive from PyPA and checks its SHA-256 before use. Keep the system Python and the caller's project unchanged.
 
@@ -24,6 +24,8 @@ Verify that setup and help succeed. Keep the help output out of the conversation
 ## Updates and alternative sources
 
 A normal setup reuses the installed program. To upgrade an older installation when requested, update the skill first and run `python3 scripts/track.py --setup --upgrade`. This preserves measurements and dismissal preferences. Source flags apply on first install or upgrade.
+
+If a previous installation already has `progress.json`, the first managed update imports its current tasks locally and writes `progress.managed.json`. Pre-upgrade observers can finish in their original file. The reporter picks up their changes at the next publication or `--status-sync`. The installed terminal reads the managed export automatically. Keep the entire `~/.the-progress-bar/` directory private.
 
 - Use `--ref TAG_OR_COMMIT` for a specific version or `--repo OWNER/REPO` for a trusted fork supplied by the user. Never infer the source from the project being tracked.
 - Use `--from-dir "/path/to/the-progress-bar"` for a trusted local checkout. Point it at the repository root containing `progress.py`. The first Textual installation still needs network access.

@@ -1,0 +1,8 @@
+**
+!progress.py
+!server/
+server/*
+!server/*.py
+!server/requirements.txt
+!server/templates/
+!server/templates/*.html

@@ -36,8 +36,9 @@ def demo(seconds):
 
 
 class Monitor:
-    def __init__(self, path):
+    def __init__(self, path, *, managed=False):
         self.path = path
+        self.managed = managed
         self.snapshot = {"tasks": []}
         self.received = 0
         self._signature = None
@@ -73,6 +74,13 @@ class Monitor:
     def _read(self, seconds):
         if self.path is None:
             return demo(seconds)
+        if self.managed and self.path.name == "progress.json":
+            # A pre-upgrade writer may still own progress.json. Switch when
+            # the installed CLI publishes its first separate export.
+            alternate = self.path.with_name("progress.managed.json")
+            if alternate.exists() and self.path.with_suffix(".db").exists():
+                self.path = alternate
+                self._signature = None
         try:
             stat = self.path.stat()
         except FileNotFoundError:
@@ -100,6 +108,19 @@ class Monitor:
                             else "Cannot read file. Check the path and JSON.")
         else:
             self.warning = ""
+        if self.managed:
+            from progress_store import TTL
+            expired = {t["id"] for t in snapshot["tasks"]
+                       if type(t.get("finishedAt")) in (int, float) and t["finishedAt"] + TTL <= now}
+            if expired:
+                # The last publisher may already have exited. Hide expired results
+                # without writing to the source file or dropping live children.
+                snapshot = dict(snapshot, tasks=[dict(t) for t in snapshot["tasks"] if t["id"] not in expired])
+                for task in snapshot["tasks"]:
+                    if task.get("parent") in expired:
+                        task.pop("parent")
+                if snapshot.get("featured") in expired:
+                    snapshot.pop("featured")
         if snapshot == self.snapshot:
             changed = old_warning != self.warning
             for task in self.tasks:
@@ -172,7 +193,8 @@ def main():
     parser.add_argument("--once", action="store_true", help="Print one plain-text snapshot and exit")
     parser.add_argument("--no-color", action="store_true", help="Disable colors and large digits")
     args = parser.parse_args()
-    monitor = Monitor(None if args.demo else progress_path(args.file))
+    monitor = Monitor(None if args.demo else progress_path(args.file),
+                      managed=shared and not args.demo and not args.file)
     if sys.stdout.encoding.lower() != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")
     if args.once or not (sys.stdout.isatty() and sys.stdin.isatty()) or os.getenv("TERM") == "dumb":

@@ -341,54 +341,72 @@ def load_snapshot(path):
     return snapshot
 
 
-def report(id, *, file=None, replace=False, focus=False, clear_eta=False, **fields):
-    """Update one task atomically and return its stored state. Fields use the JSON names."""
-    return _publish(id, fields, file=file, replace=replace, focus=focus, clear_eta=clear_eta)
-
-
-def _publish(id, fields, *, file, replace=False, focus=False, clear_eta=False,
-             start_watch=False, owner=None):
+def apply_update(id, previous, fields, *, now, replace=False, clear_eta=False,
+                 start_watch=False, owner=None):
+    """Apply one measurement under the caller's file lock or database transaction."""
     check_fields(fields, FIELDS, "task")
+    # A detached observer must never overwrite a later result or recreate a removed task.
+    if owner is not None and (not previous or previous.get("watchStartedAt") != owner):
+        return None
+    if start_watch and previous and "watchStartedAt" in previous:
+        raise ValueError("This job already has an observer. Update its ETA without starting it again.")
+    task = previous or {"id": id}
+    if replace:
+        keep = {"id", "title", "shortTitle", "parent", "startedAt"}
+        if "watchStartedAt" in task:
+            keep.update(("watchStartedAt", "staleAfter", "status"))
+        task = {k: v for k, v in task.items() if k in keep}
+    task = merge_task(task, fields)
+    if start_watch:
+        task["watchStartedAt"] = now
+        task.setdefault("staleAfter", 45)
+    finished = task.get("status") in ("complete", "failed", "stale")
+    if finished or (owner is not None and "status" in fields):
+        task.pop("watchStartedAt", None)
+    if owner is not None and fields.get("status") == "complete":
+        task.pop("note", None)
+    if clear_eta or finished:
+        task.pop("eta", None)
+        task.pop("etaSetAt", None)
+    elif "eta" in fields:
+        # A heartbeat or unrelated metric must not restart the countdown.
+        task["etaSetAt"] = now
+    task.setdefault("startedAt", now)
+    task["updatedAt"] = now
+    return task
+
+
+def report(id, *, file=None, store=None, session=None, receiver=None, background=True,
+           replace=False, focus=False, clear_eta=False, **fields):
+    """Publish to a v1 file or an explicit local store. Fields use the JSON names."""
+    return _publish(id, fields, file=file, store=store, session=session, receiver=receiver,
+                    background=background, replace=replace, focus=focus, clear_eta=clear_eta)
+
+
+def _publish(id, fields, *, file=None, store=None, session=None, receiver=None, background=True,
+             replace=False, focus=False, clear_eta=False, start_watch=False, owner=None):
+    options = dict(replace=replace, clear_eta=clear_eta, start_watch=start_watch, owner=owner)
+    if store is not None:
+        if file is not None:
+            raise ValueError("Choose either store or file")
+        from progress_store import publish
+        return publish(store, id, fields, session=session, receiver=receiver, background=background,
+                       focus=focus, **options)
+    if session is not None or receiver is not None:
+        raise ValueError("Session and receiver require --store")
     path = progress_path(file)
     with locked(path):
         snapshot = load_snapshot(path)
         tasks = snapshot["tasks"]
         previous = next((t for t in tasks if t["id"] == id), None)
-        # Check ownership under the same lock as the write. A detached observer
-        # must never overwrite a later result or recreate a removed task.
-        if owner is not None and (not previous or previous.get("watchStartedAt") != owner):
+        task = apply_update(id, previous, fields, now=time.time(), **options)
+        if task is None:
             return None
-        if start_watch and previous and "watchStartedAt" in previous:
-            raise ValueError("This job already has an observer. Update its ETA without starting it again.")
         if len(tasks) >= 100 and not previous:
             raise ValueError("A snapshot can hold at most 100 tasks")
-        task = previous or {"id": id}
-        if replace:
-            keep = {"id", "title", "shortTitle", "parent", "startedAt"}
-            if "watchStartedAt" in task:
-                keep.update(("watchStartedAt", "staleAfter", "status"))
-            task = {k: v for k, v in task.items() if k in keep}
-        task = merge_task(task, fields)
         if task.get("parent") and (not any(t["id"] == task["parent"] and not t.get("parent") for t in tasks)
                or task["parent"] == id or any(t.get("parent") == id for t in tasks)):
             raise ValueError("The parent must be an existing top-level process. Nesting is one level deep.")
-        now = time.time()
-        if start_watch:
-            task["watchStartedAt"] = now
-            task.setdefault("staleAfter", 45)
-        finished = task.get("status") in ("complete", "failed", "stale")
-        if finished or (owner is not None and "status" in fields):
-            task.pop("watchStartedAt", None)
-        if owner is not None and fields.get("status") == "complete":
-            task.pop("note", None)
-        if clear_eta or finished:
-            task.pop("eta", None)
-            task.pop("etaSetAt", None)
-        elif "eta" in fields:
-            # A heartbeat or unrelated metric must not restart the countdown.
-            task["etaSetAt"] = now
-        task.setdefault("startedAt", now)
-        task["updatedAt"] = now
         if focus:
             snapshot["featured"] = id
         if previous is None:
@@ -456,13 +474,13 @@ def pid_observer(pid):
         raise OSError("PID observation is unavailable here. Use the job's own completion signal.")
 
 
-def _observe(id, task, file, exited, child=None):
+def _observe(id, task, target, exited, child=None):
     """Bind the final result to the original run. Never terminate the job."""
     owner = task["watchStartedAt"]
 
     def update(**fields):
         try:
-            return _publish(id, fields, file=file, owner=owner, clear_eta="status" in fields)
+            return _publish(id, fields, **target, owner=owner, clear_eta="status" in fields)
         except (OSError, ValueError, RecursionError):
             print("Could not publish the process update.", file=sys.stderr)
             return task  # A transient snapshot error must not interrupt the job.
@@ -495,10 +513,11 @@ def _monitor(id, fields, options, command, pid):
     if fields.get("status", "running") != "running":
         raise ValueError("A process observer must start in the running state.")
     fields["status"] = "running"
+    target = {key: options[key] for key in ("file", "store", "session", "background")}
     if pid is not None:
         with pid_observer(pid) as exited:
             task = _publish(id, fields, start_watch=True, **options)
-            return _observe(id, task, options["file"], exited=exited)
+            return _observe(id, task, target, exited=exited)
     if not command:
         raise ValueError("--run needs an executable and its arguments.")
     task = _publish(id, fields, start_watch=True, **options)
@@ -507,7 +526,7 @@ def _monitor(id, fields, options, command, pid):
         child = subprocess.Popen(command)
     except (OSError, ValueError):
         _publish(id, {"status": "failed", "note": "Could not start command"},
-                 file=options["file"], owner=task["watchStartedAt"], clear_eta=True)
+                 **target, owner=task["watchStartedAt"], clear_eta=True)
         print("Could not start command.", file=sys.stderr)
         return 127
     # A blocking wait avoids the polling loop of Popen.wait(timeout=...) on POSIX.
@@ -521,7 +540,7 @@ def _monitor(id, fields, options, command, pid):
             done.set()
 
     Thread(target=wait_for_exit, daemon=True).start()
-    return _observe(id, task, options["file"], done.wait, child)
+    return _observe(id, task, target, done.wait, child)
 
 
 def parse_patch(data):
@@ -576,8 +595,24 @@ def stream_lines(source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("id", help="Stable task identifier")
-    parser.add_argument("--file", type=Path, help="Override PROGRESS_FILE and .progress.json")
+    parser.add_argument("id", nargs="?", help="Stable task identifier")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--file", type=Path, help="Override PROGRESS_FILE and .progress.json")
+    target.add_argument("--store", type=Path, help="Use a managed SQLite database with a v1 JSON export")
+    parser.add_argument("--session", help="Agent session, scopes short task IDs in the store")
+    parser.add_argument("--receiver", help="Receiver profile or local, selected once per run")
+    parser.add_argument("--no-background", action="store_true", help="Queue updates for a later --sync")
+    manage = parser.add_argument_group("store management")
+    operation = manage.add_mutually_exclusive_group()
+    operation.add_argument("--login", metavar="NAME", help="Pair a new writer profile using --url")
+    operation.add_argument("--default", metavar="NAME", help="Set the default writer profile or local")
+    operation.add_argument("--sync", action="store_true", help="Send current snapshots, even if empty")
+    operation.add_argument("--status-sync", action="store_true", help="List receiver delivery states")
+    operation.add_argument("--worker", help=argparse.SUPPRESS)
+    manage.add_argument("--device-name", help="Device label for --login")
+    manage.add_argument("--url", help="Server base URL for --login")
+    manage.add_argument("--project", type=Path, help="Directory for a project-specific --default")
+    manage.add_argument("--wait", type=float, default=0, help="Retry --sync for up to this many seconds")
     parser.add_argument("--json", help="Task fields as JSON or @path.json")
     parser.add_argument("--set", nargs="+", action="extend", metavar="NAME=NUMBER", help="Update named measurements")
     source = parser.add_mutually_exclusive_group()
@@ -609,14 +644,30 @@ def main():
     parser.add_argument("--replace", action="store_true", help="Reset measurements when switching phases")
     parser.add_argument("--clear-eta", action="store_true")
     args = parser.parse_args()
-    path = progress_path(args.file)
+    path = args.store or progress_path(args.file)
+    target = dict(file=args.file, store=args.store, session=args.session, receiver=args.receiver,
+                  background=not args.no_background)
     options = dict(replace=args.replace, focus=args.focus, clear_eta=args.clear_eta)
     try:
+        if (args.url is not None or args.device_name is not None) and args.login is None:
+            parser.error("--url and --device-name require --login")
+        if args.project is not None and args.default is None:
+            parser.error("--project requires --default")
+        if args.wait and not args.sync:
+            parser.error("--wait requires --sync")
+        if (args.login is not None or args.default is not None or args.sync
+                or args.status_sync or args.worker is not None):
+            if not args.store or args.id or args.stream or args.run is not None or args.watch_pid is not None:
+                parser.error("Use a store command with --store and without a task")
+            from progress_sync import manage_store
+            return manage_store(args)
+        if args.id is None:
+            parser.error("A task ID is required")
         patch = cli_patch(args)
         if args.run is not None or args.watch_pid is not None:
-            return _monitor(args.id, patch, dict(file=path, **options), args.run, args.watch_pid)
+            return _monitor(args.id, patch, dict(**target, **options), args.run, args.watch_pid)
         if not args.stream or patch:
-            report(args.id, file=path, **options, **patch)
+            report(args.id, **target, **options, **patch)
             options = {}
         if not args.stream:
             print(f"{args.id} -> {path}")
@@ -626,7 +677,7 @@ def main():
             if not line.strip():
                 continue
             try:
-                report(args.id, file=path, **options, **parse_patch(line))
+                report(args.id, **target, **options, **parse_patch(line))
                 options = {}
             except (ValueError, RecursionError) as err:
                 print(f"Line {line_num}: {err}", file=sys.stderr)

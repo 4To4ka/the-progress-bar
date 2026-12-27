@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,30 @@ class ProgressSkill(unittest.TestCase):
         self.assertEqual((task["title"], task["status"]), ("Tests", "complete"))
         self.assertEqual(list(self.work.iterdir()), [])
 
+    def test_installed_contexts_share_store_but_explicit_files_stay_independent(self):
+        self.track("--setup", "--no-tui", "--from-dir", str(ROOT))
+        self.track("--default", "local", "--project", str(self.work))
+        self.track("build", "--session", "one", "--title", "One", "--percent", "40")
+        with patch.dict(os.environ, self.env):
+            report = runpy.run_path(str(self.script))["report"]
+            report("build", session="two", title="Two", percent=17)
+        self.track("build", "--session", "one", "--percent", "70")
+        db = sqlite3.connect(self.store / "progress.db")
+        try:
+            tasks = [json.loads(row[0]) for row in db.execute("SELECT task_json FROM progress_feed")]
+        finally:
+            db.close()
+        self.assertEqual({t["title"]: t["percent"] for t in tasks}, {"One": 70, "Two": 17})
+        self.assertEqual(len({t["runId"] for t in tasks}), 2)
+        snapshot = self.store / "progress.json"
+        previous = snapshot.read_bytes()
+        separate = self.store / "other.json"
+        self.track("build", "--file", str(separate), "--title", "File", "--percent", "23")
+        self.assertEqual(snapshot.read_bytes(), previous)
+        self.assertIn(b"23%", self.track("--watch", "--file", str(separate), "--once"))
+        self.assertIn(b"Local only", self.track("--status-sync"))
+        self.assertEqual(list(self.work.iterdir()), [])
+
     def test_run_preserves_child_arguments_and_reports_early_completion(self):
         self.track("--setup", "--no-tui", "--from-dir", str(ROOT))
         output = self.track("test", "--title", "Test run", "--eta", "120",
@@ -103,8 +128,8 @@ class ProgressSkill(unittest.TestCase):
             data.seek(0)
             return data
 
-        wanted = {"progress.py", "index.html", "terminal.py", "terminal_view.py", "terminal_tui.py",
-                  "requirements-tui.txt"}
+        wanted = {"progress.py", "progress_store.py", "progress_sync.py", "index.html",
+                  "terminal.py", "terminal_view.py", "terminal_tui.py", "requirements-tui.txt"}
         app = self.store / "app"
         with patch.dict(os.environ, self.env), patch("urllib.request.urlopen") as request, redirect_stdout(StringIO()):
             setup = runpy.run_path(str(self.script))["setup"]

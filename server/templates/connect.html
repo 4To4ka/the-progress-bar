@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ 'Устройства' if page == 'devices' else 'Подключение' }} · The Progress Bar</title>
+<style>
+  :root {color-scheme:light dark; --paper:#f6faf8; --ink:#142d32; --soft:#456368; --line:#b6cac7;
+    --accent:#006956; --on-accent:white; --error:#a02b2d}
+  @media (prefers-color-scheme:dark) {
+    :root {--paper:#132728; --ink:#edf5f2; --soft:#b6cfcb; --line:#54706e; --accent:#93e5c7;
+      --on-accent:#10392e; --error:#ffb6b0}
+  }
+  * {box-sizing:border-box}
+  body {margin:0 auto; padding:24px; max-width:32rem; font:16px/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+    color:var(--ink); background:var(--paper); overflow-wrap:anywhere}
+  header {display:flex; align-items:center; gap:10px; font-size:17px; font-weight:650; margin:4vh 0 9vh}
+  svg {color:var(--accent)}
+  h1 {font-size:clamp(26px,5vw,36px); letter-spacing:-.03em; line-height:1.15; margin:22px 0 10px}
+  p {color:var(--soft); margin:0 0 1.5rem}
+  a {color:var(--accent); text-underline-offset:.2em}
+  footer {margin-top:2rem; font-size:.94rem}
+  label {display:block; font-size:15px; font-weight:600; margin-bottom:16px}
+  input, button {display:block; font:inherit; font-size:16px; border:1px solid var(--line); padding:12px;
+    width:100%; margin-top:6px; background:transparent; color:inherit; border-radius:8px; min-height:46px}
+  button {background:var(--accent); color:var(--on-accent); border-color:transparent; font-weight:650; cursor:pointer}
+  button:hover {filter:brightness(.92)}
+  :focus-visible {outline:3px solid var(--accent); outline-offset:3px}
+  .code {font:600 clamp(21px,5vw,30px) "Cascadia Mono",Consolas,monospace; text-transform:uppercase;
+    letter-spacing:.14em; color:var(--accent); text-align:center}
+  .bar {display:flex; gap:6px}
+  .bar i {height:5px; background:var(--line); width:100%; border-radius:5px}
+  .bar .done {background:var(--accent)}
+  [role="alert"] {color:var(--error)}
+  .device {display:flex; align-items:center; gap:12px; justify-content:space-between; padding:12px 0;
+    border-bottom:1px solid var(--line)}
+  .device small {display:block; color:var(--soft)}
+  .device button {width:auto; color:var(--error); background:none; border-color:var(--line)}
+</style>
+<header>
+  <svg width="33" height="22" viewBox="0 0 33 22" fill="currentColor" aria-hidden="true">
+    <rect x="1" y="3" width="31" height="16" stroke="currentColor" stroke-width="2" fill="none" rx="5"/>
+    <rect x="5" y="7" width="15" height="8" rx="2"/>
+  </svg>
+  The Progress Bar
+</header>
+<main>
+{% if page != "devices" %}
+  {% set step = {"code": 1, "confirm": 2, "done": 3}[page] %}
+  <div class="bar" role="progressbar" aria-label="Подключение" aria-valuenow="{{ step }}" aria-valuemax="3">
+    {% for n in range(1,4) %}<i class="{{ 'done' if n <= step else '' }}"></i>{% endfor %}
+  </div>
+{% endif %}
+{% if page == "code" %}
+  <h1>Подключить устройство</h1>
+  <p>Введите код, который видите в приложении или в терминале на своём устройстве.</p>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <form action="/activate" method="post">
+    <label>Код подключения
+      <input class="code" name="code" maxlength="9" placeholder="XXXX-XXXX" autocomplete="one-time-code" required>
+    </label>
+    <button>Проверить код</button>
+  </form>
+{% elif page == "done" %}
+  <h1>Доступ разрешён</h1>
+  <p>Вернитесь на устройство «{{ device.name }}». Оно завершит подключение автоматически.</p>
+{% else %}
+  {% if page == "confirm" %}
+    <h1>Проверьте устройство</h1>
+    <p>«<b>{{ device.name }}</b>» запрашивает право
+      {% if device.role == "reader" %}просматривать все ваши задачи.{% else %}отправлять свои задачи.{% endif %}
+      Сверьте код с экраном устройства. Если вы не запрашивали подключение, закройте страницу.</p>
+    <p class="code">{{ code }}</p>
+  {% else %}
+    <h1>Мои устройства</h1>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    {% if revoked %}<p role="status">Доступ устройства отозван.</p>{% endif %}
+    {% if grants is defined and grants %}
+      <p>Чтобы отозвать доступ одного устройства, повторно введите пароль. Его задачи исчезнут с сервера.</p>
+    {% elif grants is defined %}<p>Подключённых устройств пока нет.</p>
+    {% else %}<p>Войдите для просмотра подключённых устройств.</p>{% endif %}
+  {% endif %}
+  <form method="post" action="{{ '/activate' if page == 'confirm' else '/devices' }}">
+    <label>Логин<input name="username" value="{{ username }}" maxlength="64" autocomplete="username" required></label>
+    <label>Пароль<input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
+    {% if page == 'confirm' %}
+      <input type="hidden" name="code" value="{{ code }}">
+      <button name="approve" value="yes">Разрешить доступ</button>
+    {% else %}
+      <button>Показать устройства</button>
+      {% for grant in grants %}
+        <div class="device">
+          <div>{{ grant.name }}<small>{{ "Просмотр" if grant.role == "reader" else "Отправка" }} · {{ grant.id[:8] }}</small></div>
+          <button name="revoke" value="{{ grant.id }}" aria-label="Отозвать доступ устройства {{ grant.name }}">Отозвать</button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </form>
+{% endif %}
+</main>
+<footer>
+{% if page == 'devices' %}<a href="/activate">Подключить устройство</a>
+{% else %}<a href="/devices">Мои устройства</a>{% endif %}
+</footer>
+</html>
